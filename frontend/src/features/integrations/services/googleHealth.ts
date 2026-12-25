@@ -16,6 +16,9 @@ export async function fetchGoogleHealthStatus(signal?: AbortSignal): Promise<Goo
     configured: dto.configured,
     linked: dto.linked,
     redirectUri: dto.redirect_uri,
+    brokenAt: dto.broken_at,
+    lastSyncAt: dto.last_sync_at,
+    syncOverdue: dto.sync_overdue,
   }
 }
 

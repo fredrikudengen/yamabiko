@@ -9,6 +9,7 @@ import ErrorBoundary from '@/components/layout/ErrorBoundary.vue'
 import ToastHost from '@/components/layout/ToastHost.vue'
 import { Card } from '@/components/ui/card'
 import ConfigErrorOverlay from '@/features/config/components/ConfigErrorOverlay.vue'
+import GoogleHealthBanner from '@/features/integrations/components/GoogleHealthBanner.vue'
 import { useAppConfig } from '@/features/config/composables/useAppConfig'
 
 const route = useRoute()
@@ -33,6 +34,7 @@ const showCard = computed(() => showChrome.value && !route.meta.cardless)
         class="mx-auto w-full max-w-7xl px-3 py-3 sm:px-3 sm:py-3"
         :class="{ 'my-auto': !showChrome }"
       >
+        <GoogleHealthBanner v-if="showChrome" />
         <ErrorBoundary>
           <Card v-if="showCard" padding="lg">
             <RouterView />

@@ -145,7 +145,7 @@
     "backupCodes": {
       "title": "Save your backup codes",
       "description": "Use a backup code to sign in if you lose access to your authenticator app.",
-      "warning": "These codes are shown only once. Store them somewhere safe \u2014 each code works a single time.",
+      "warning": "These codes are shown only once. Store them somewhere safe — each code works a single time.",
       "copy": "Copy",
       "copied": "Backup codes copied",
       "copyError": "Couldn't copy the codes.",
@@ -234,7 +234,7 @@
       "linkSuccess": "Google Health connected",
       "linkDenied": "Google Health was not connected: access was not granted.",
       "linkScopes": "Google Health was not connected: allow both permissions on the consent page.",
-      "syncing": "Importing your Google Health exercises in the background\u2026",
+      "syncing": "Importing your Google Health exercises in the background…",
       "syncError": "Couldn't start the import. Please try again.",
       "syncRecent": "Import last {days} days",
       "syncLong": "Import last {days} days",
@@ -244,7 +244,13 @@
       "unlinkError": "Couldn't disconnect Google Health. Please try again.",
       "statusError": "Couldn't read the Google Health status.",
       "notConfigured": "The server has no Google OAuth client. Set GOOGLE_HEALTH_CLIENT_ID and GOOGLE_HEALTH_CLIENT_SECRET and restart.",
-      "redirectHint": "Redirect URI to register in Google Cloud: {uri}"
+      "redirectHint": "Redirect URI to register in Google Cloud: {uri}",
+      "brokenBanner": "Google Health was disconnected on {date}. New tours won't come in until you reconnect. The ones you missed are then imported too.",
+      "overdueBanner": "Nothing has been fetched from Google Health since {date}. Yamabiko tries again every hour.",
+      "reconnect": "Reconnect",
+      "leaveOff": "Leave disconnected",
+      "seeSettings": "See settings",
+      "lastSync": "Last fetched {when}"
     }
   },
   "import": {
@@ -255,14 +261,14 @@
       "title": "Bulk import",
       "subtitle": "Import activity files placed in the server's bulk-import folder",
       "button": "Import activities",
-      "started": "Importing activities in the background\u2026",
+      "started": "Importing activities in the background…",
       "error": "Couldn't start the import. Please try again."
     },
     "strava": {
       "title": "Strava import",
       "subtitle": "Import from a Strava bulk export placed in the server's strava-import folder",
       "activities": "Import activities",
-      "activitiesQueued": "Strava activities queued for import; see logs for status\u2026",
+      "activitiesQueued": "Strava activities queued for import; see logs for status…",
       "activitiesError": "Couldn't queue the Strava activities import. Please try again."
     }
   },

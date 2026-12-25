@@ -8,6 +8,7 @@ where the code is exchanged for tokens.
 
 import secrets
 from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Security, status
@@ -29,6 +30,9 @@ router = APIRouter()
 # Where the browser goes after the Google consent screen. The path is relative, so it
 # resolves against the host the callback was opened on (the redirect URI's host).
 SETTINGS_REDIRECT = "/settings/integrations?googlehealth="
+
+# The sync runs every hour, so a day without one means something is wrong.
+SYNC_OVERDUE_AFTER = timedelta(days=1)
 
 _PAGE = (
     "<!doctype html><html lang='no'><meta charset='utf-8'>"
@@ -52,11 +56,17 @@ async def googlehealth_status(
     """Whether the OAuth client is configured and whether this user is linked. Never returns tokens."""
     row = google_health_crud.get_integrations(token_user_id, db)
     expires = google_health_crud.expires_at(row) if row else None
+    linked = bool(row and row.googlehealth_refresh_token)
+    broken_at = google_health_crud.broken_at(row) if row else None
+    last_sync = google_health_crud.last_sync_at(row) if row else None
     return {
         "configured": google_health_token_utils.is_configured(),
-        "linked": bool(row and row.googlehealth_refresh_token),
+        "linked": linked,
         "access_token_expires_at": expires.isoformat() if expires else None,
         "redirect_uri": google_health_token_utils.redirect_uri(),
+        "broken_at": broken_at.isoformat() if broken_at else None,
+        "last_sync_at": last_sync.isoformat() if last_sync else None,
+        "sync_overdue": bool(linked and last_sync and datetime.now(UTC) - last_sync > SYNC_OVERDUE_AFTER),
     }
 
 
@@ -84,6 +94,8 @@ async def googlehealth_auth_url(
 @router.get("/callback", response_model=None)
 async def googlehealth_callback(
     db: Annotated[Session, Depends(core_database.get_db)],
+    ws_manager: Annotated[websocket_manager.WebSocketManager, Depends(websocket_manager.get_websocket_manager)],
+    background_tasks: BackgroundTasks,
     state: str | None = None,
     code: str | None = None,
     error: str | None = None,
@@ -115,6 +127,9 @@ async def googlehealth_callback(
 
     google_health_crud.link(user_id, tokens, db)
     core_logger.print_to_log(f"User {user_id}: Google Health linked")
+    # Fetch what was missed while the link was broken, without waiting for the hourly job.
+    days = google_health_activity_utils.catch_up_days(user_id, db)
+    background_tasks.add_task(_sync_in_background, user_id, days, ws_manager)
     return RedirectResponse(SETTINGS_REDIRECT + "linked", status_code=status.HTTP_303_SEE_OTHER)
 
 
@@ -143,7 +158,7 @@ async def googlehealth_sync(
     row = google_health_crud.get_integrations(token_user_id, db)
     if not (row and row.googlehealth_refresh_token):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Google Health is not linked")
-    days = max(1, min(days, 60))
+    days = max(1, min(days, google_health_activity_utils.MAX_LOOKBACK_DAYS))
     background_tasks.add_task(_sync_in_background, token_user_id, days, ws_manager)
     return {"detail": f"Google Health sync of the last {days} days started"}
 

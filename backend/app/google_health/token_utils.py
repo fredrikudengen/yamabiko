@@ -39,7 +39,7 @@ async def get_valid_access_token(
     Refreshes and stores a new access token when the stored one is near expiry.
     If Google rejects the refresh token (``invalid_grant``: revoked, or expired
     after 7 days in Testing mode) the account is unlinked so the user can link
-    again, and None is returned. Other failures (network, 5xx) leave the stored
+    again, the break is recorded for the app to show, and None is returned. Other failures (network, 5xx) leave the stored
     tokens alone and also return None, so the next scheduled run retries.
     """
     row = google_health_crud.get_integrations(user_id, db)
@@ -68,7 +68,7 @@ async def get_valid_access_token(
             f"User {user_id}: Google Health refresh token is no longer valid; unlinking. The user must link again",
             "warning",
         )
-        google_health_crud.unlink(user_id, db)
+        google_health_crud.unlink(user_id, db, broken_at=now)
         return None
     except google_health_oauth.GoogleHealthOAuthError as err:
         core_logger.print_to_log(f"User {user_id}: Could not refresh Google Health token: {err}", "error", exc=err)
