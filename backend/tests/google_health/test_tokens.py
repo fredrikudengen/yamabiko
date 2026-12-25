@@ -127,6 +127,18 @@ async def test_invalid_grant_unlinks_the_account(db, configured):
 
     assert token is None
     assert crud.linked_user_ids(db) == []
+    assert crud.broken_at(crud.get_integrations(1, db)) == NOW
+
+
+def test_linking_again_or_unlinking_yourself_forgets_the_break(db):
+    crud.link(1, _tokens(), db)
+    crud.unlink(1, db, broken_at=NOW)
+    crud.link(1, _tokens(), db)
+    assert crud.broken_at(crud.get_integrations(1, db)) is None
+
+    crud.unlink(1, db, broken_at=NOW)
+    crud.unlink(1, db)
+    assert crud.broken_at(crud.get_integrations(1, db)) is None
 
 
 async def test_temporary_failure_keeps_the_tokens(db, configured):
@@ -140,6 +152,7 @@ async def test_temporary_failure_keeps_the_tokens(db, configured):
 
     assert token is None
     assert crud.linked_user_ids(db) == [1]
+    assert crud.broken_at(crud.get_integrations(1, db)) is None
 
 
 async def test_unlinked_user_and_unconfigured_client_give_none(db, configured, monkeypatch):

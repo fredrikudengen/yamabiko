@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { ChevronDown, HeartPulse } from '@lucide/vue'
@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useToasts } from '@/composables/useToasts'
+import { formatRelativeTime } from '@/utils/datetime'
 import {
   useGoogleHealthStatusQuery,
   useStartGoogleHealthLinkMutation,
@@ -28,7 +29,7 @@ import {
 const SYNC_DAYS_RECENT = 7
 const SYNC_DAYS_LONG = 30
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const toasts = useToasts()
 const route = useRoute()
 const router = useRouter()
@@ -37,6 +38,11 @@ const statusQuery = useGoogleHealthStatusQuery()
 const startMutation = useStartGoogleHealthLinkMutation()
 const syncMutation = useSyncGoogleHealthMutation()
 const unlinkMutation = useUnlinkGoogleHealthMutation()
+
+const lastSync = computed(() => {
+  const value = statusQuery.data.value?.lastSyncAt
+  return value ? formatRelativeTime(value, new Date(), locale.value) : ''
+})
 
 const isUnlinkOpen = ref(false)
 // Held true through the full-page redirect so the button stays busy.
@@ -177,6 +183,10 @@ onMounted(() => {
           uri: statusQuery.data.value.redirectUri,
         })
       }}
+    </p>
+
+    <p v-else-if="lastSync" class="text-hint">
+      {{ t('settings.integrations.googleHealth.lastSync', { when: lastSync }) }}
     </p>
 
     <ConfirmDialog

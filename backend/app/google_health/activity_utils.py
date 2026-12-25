@@ -29,6 +29,7 @@ from core.database import SessionLocal
 # record can exist before the session has finished. Looking back a week and
 # skipping what is already stored makes the import catch up on its own.
 DEFAULT_LOOKBACK_DAYS = 7
+MAX_LOOKBACK_DAYS = 60
 
 
 def lookback_range(days: int = DEFAULT_LOOKBACK_DAYS, today: date | None = None) -> tuple[date, date]:
@@ -149,23 +150,40 @@ async def sync_user(
     start, end = lookback_range(days)
     try:
         async with google_health_client.GoogleHealthClient(access_token) as client:
-            return await fetch_and_process_exercises(client, start, end, user_id, ws_manager, db)
+            imported = await fetch_and_process_exercises(client, start, end, user_id, ws_manager, db)
+        google_health_crud.store_sync_time(user_id, datetime.now(UTC), db)
+        return imported
     except google_health_client.GoogleHealthAuthError as err:
         core_logger.print_to_log(
             f"User {user_id}: Google Health rejected the access token; unlinking. The user must link again",
             "warning",
             exc=err,
         )
-        google_health_crud.unlink(user_id, db)
+        google_health_crud.unlink(user_id, db, broken_at=datetime.now(UTC))
         return None
     except Exception as err:
         core_logger.print_to_log(f"User {user_id}: Google Health sync failed: {err}", "error", exc=err)
         return None
 
 
-async def sync_all_users(days: int = DEFAULT_LOOKBACK_DAYS) -> None:
+def catch_up_days(user_id: int, db: Session, now: datetime | None = None) -> int:
+    """Days to look back so that nothing since the last sync is missed.
+
+    Normally the default. After a longer break it reaches back to the last sync,
+    at most ``MAX_LOOKBACK_DAYS``.
+    """
+    row = google_health_crud.get_integrations(user_id, db)
+    last_sync = google_health_crud.last_sync_at(row) if row else None
+    if last_sync is None:
+        return DEFAULT_LOOKBACK_DAYS
+    # One extra day covers an exercise that was under way at the last sync.
+    days = ((now or datetime.now(UTC)) - last_sync).days + 2
+    return max(DEFAULT_LOOKBACK_DAYS, min(days, MAX_LOOKBACK_DAYS))
+
+
+async def sync_all_users() -> None:
     """Scheduled job: sync every linked user. One user's failure does not stop the others."""
     ws_manager = websocket_manager.get_websocket_manager()
     with SessionLocal() as db:
         for user_id in google_health_crud.linked_user_ids(db):
-            await sync_user(user_id, days, ws_manager, db)
+            await sync_user(user_id, catch_up_days(user_id, db), ws_manager, db)

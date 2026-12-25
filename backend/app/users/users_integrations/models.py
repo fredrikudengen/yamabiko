@@ -34,6 +34,10 @@ class UsersIntegrations(Base):
             refresh token.
         googlehealth_token_expires_at: Google Health access token
             expiration timestamp.
+        googlehealth_broken_at: When Google rejected the stored
+            tokens; null once linked again or unlinked by the user.
+        googlehealth_last_sync_at: Last Google Health sync that
+            got through.
         garminconnect_token: Garmin Connect token
             data.
         garminconnect_sync_gear: Enable Garmin Connect gear
@@ -119,6 +123,18 @@ class UsersIntegrations(Base):
         default=None,
         nullable=True,
         comment="Google Health access token expiration date",
+    )
+    googlehealth_broken_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        default=None,
+        nullable=True,
+        comment="When Google rejected the Google Health tokens; null when the link is fine or removed by the user",
+    )
+    googlehealth_last_sync_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        default=None,
+        nullable=True,
+        comment="Last Google Health sync that got through",
     )
     garminconnect_token: Mapped[dict | None] = mapped_column(
         JSON,

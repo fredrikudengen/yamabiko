@@ -64,6 +64,7 @@ def link(user_id: int, tokens: google_health_oauth.TokenSet, db: Session) -> Non
     row.googlehealth_refresh_token = core_cryptography.encrypt_token_fernet(tokens.refresh_token)
     row.googlehealth_token_expires_at = tokens.expires_at
     row.googlehealth_state = None
+    row.googlehealth_broken_at = None
     db.commit()
 
 
@@ -77,8 +78,12 @@ def store_refreshed_token(user_id: int, tokens: google_health_oauth.TokenSet, db
     db.commit()
 
 
-def unlink(user_id: int, db: Session) -> None:
-    """Forget every Google Health token and state for the user."""
+def unlink(user_id: int, db: Session, broken_at: datetime | None = None) -> None:
+    """Forget every Google Health token and state for the user.
+
+    Pass ``broken_at`` when Google rejected the tokens, so the app can tell the
+    user. Without it the user asked for this, and any earlier break is forgotten.
+    """
     row = get_integrations(user_id, db)
     if row is None:
         return
@@ -86,6 +91,14 @@ def unlink(user_id: int, db: Session) -> None:
     row.googlehealth_token = None
     row.googlehealth_refresh_token = None
     row.googlehealth_token_expires_at = None
+    row.googlehealth_broken_at = broken_at
+    db.commit()
+
+
+def store_sync_time(user_id: int, when: datetime, db: Session) -> None:
+    """Remember the last sync that got through."""
+    row = _get_or_create_integrations(user_id, db)
+    row.googlehealth_last_sync_at = when
     db.commit()
 
 
@@ -98,8 +111,22 @@ def linked_user_ids(db: Session) -> list[int]:
 
 
 def expires_at(row: integrations_models.UsersIntegrations) -> datetime | None:
-    """Expiry as an aware datetime (SQLite drops the timezone on read)."""
-    value = row.googlehealth_token_expires_at
+    """Expiry as an aware datetime."""
+    return _aware(row.googlehealth_token_expires_at)
+
+
+def broken_at(row: integrations_models.UsersIntegrations) -> datetime | None:
+    """When Google rejected the tokens, as an aware datetime."""
+    return _aware(row.googlehealth_broken_at)
+
+
+def last_sync_at(row: integrations_models.UsersIntegrations) -> datetime | None:
+    """The last sync that got through, as an aware datetime."""
+    return _aware(row.googlehealth_last_sync_at)
+
+
+def _aware(value: datetime | None) -> datetime | None:
+    # SQLite drops the timezone on read.
     if value is not None and value.tzinfo is None:
         value = value.replace(tzinfo=UTC)
     return value

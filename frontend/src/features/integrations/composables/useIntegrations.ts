@@ -10,6 +10,9 @@ import {
   unlinkGoogleHealth,
 } from '@/features/integrations/services/googleHealth'
 
+/** How often an open page checks the link again. */
+const STATUS_REFETCH_MS = 15 * 60_000
+
 /** The Google Health link status for the current user. */
 export function useGoogleHealthStatusQuery() {
   const { isAuthenticated } = storeToRefs(useAuthStore())
@@ -17,6 +20,7 @@ export function useGoogleHealthStatusQuery() {
     queryKey: queryKeys.googleHealth.status(),
     queryFn: ({ signal }) => fetchGoogleHealthStatus(signal),
     enabled: isAuthenticated,
+    refetchInterval: STATUS_REFETCH_MS,
   })
 }
 

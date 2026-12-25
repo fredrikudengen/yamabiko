@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { ref } from 'vue'
+import { reactive, ref } from 'vue'
 
 import { flushPromises, mount } from '@vue/test-utils'
 
@@ -7,6 +7,7 @@ import type { GoogleHealthStatus } from '@/features/integrations/types'
 
 import i18n from '@/i18n'
 import { apiFetch } from '@/services/http'
+import GoogleHealthBanner from '@/features/integrations/components/GoogleHealthBanner.vue'
 import GoogleHealthCard from '@/features/integrations/components/GoogleHealthCard.vue'
 import {
   fetchGoogleHealthStatus,
@@ -30,6 +31,9 @@ describe('googleHealth service', () => {
       linked: true,
       access_token_expires_at: '2026-10-20T20:00:00+00:00',
       redirect_uri: 'http://localhost:8080/api/v1/googlehealth/callback',
+      broken_at: null,
+      last_sync_at: '2026-10-20T19:00:00+00:00',
+      sync_overdue: false,
     })
 
     const status = await fetchGoogleHealthStatus()
@@ -39,6 +43,9 @@ describe('googleHealth service', () => {
       configured: true,
       linked: true,
       redirectUri: 'http://localhost:8080/api/v1/googlehealth/callback',
+      brokenAt: null,
+      lastSyncAt: '2026-10-20T19:00:00+00:00',
+      syncOverdue: false,
     })
   })
 
@@ -75,8 +82,22 @@ describe('googleHealth service', () => {
 // --- Card ---------------------------------------------------------------
 
 const status = ref<GoogleHealthStatus | undefined>()
+function linkStatus(overrides: Partial<GoogleHealthStatus> = {}): GoogleHealthStatus {
+  return {
+    configured: true,
+    linked: true,
+    redirectUri: 'http://x/cb',
+    brokenAt: null,
+    lastSyncAt: null,
+    syncOverdue: false,
+    ...overrides,
+  }
+}
+
 const refetch = vi.fn<() => Promise<void>>()
 const startMutate = vi.fn<(...args: unknown[]) => void>()
+const unlinkMutate = vi.fn<(...args: unknown[]) => void>()
+const isAuthenticated = ref(true)
 const routeQuery = ref<Record<string, string>>({})
 const replace = vi.fn<(...args: unknown[]) => void>()
 const toasts = {
@@ -97,13 +118,15 @@ vi.mock('@/features/integrations/composables/useIntegrations', () => ({
     mutate: vi.fn<(...args: unknown[]) => void>(),
     isPending: ref(false),
   }),
-  useUnlinkGoogleHealthMutation: () => ({
-    mutate: vi.fn<(...args: unknown[]) => void>(),
-    isPending: ref(false),
-  }),
+  useUnlinkGoogleHealthMutation: () => ({ mutate: unlinkMutate, isPending: ref(false) }),
+}))
+
+vi.mock('@/features/auth/stores/auth', () => ({
+  useAuthStore: () => reactive({ isAuthenticated }),
 }))
 
 vi.mock('vue-router', () => ({
+  RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' },
   useRoute: () => ({
     get query() {
       return routeQuery.value
@@ -134,7 +157,7 @@ describe('GoogleHealthCard', () => {
   })
 
   it('disables connect and explains why when the server has no OAuth client', () => {
-    status.value = { configured: false, linked: false, redirectUri: 'http://x/cb' }
+    status.value = linkStatus({ configured: false, linked: false })
 
     const wrapper = mountCard()
 
@@ -143,11 +166,10 @@ describe('GoogleHealthCard', () => {
   })
 
   it('shows the redirect URI to register and starts linking on connect', async () => {
-    status.value = {
-      configured: true,
+    status.value = linkStatus({
       linked: false,
       redirectUri: 'http://localhost:8080/api/v1/googlehealth/callback',
-    }
+    })
 
     const wrapper = mountCard()
     expect(wrapper.text()).toContain('http://localhost:8080/api/v1/googlehealth/callback')
@@ -158,7 +180,7 @@ describe('GoogleHealthCard', () => {
   })
 
   it('shows the connected badge when linked', () => {
-    status.value = { configured: true, linked: true, redirectUri: 'http://x/cb' }
+    status.value = linkStatus({ configured: true, linked: true })
 
     expect(mountCard().text()).toContain('Connected')
   })
@@ -169,7 +191,7 @@ describe('GoogleHealthCard', () => {
     ['scopes', 'error'],
     ['error', 'error'],
   ] as const)('reports ?googlehealth=%s once and clears the parameter', async (result, toast) => {
-    status.value = { configured: true, linked: true, redirectUri: 'http://x/cb' }
+    status.value = linkStatus({ configured: true, linked: true })
     routeQuery.value = { googlehealth: result, other: '1' }
 
     mountCard()
@@ -181,12 +203,68 @@ describe('GoogleHealthCard', () => {
   })
 
   it('does nothing special without the result parameter', async () => {
-    status.value = { configured: true, linked: true, redirectUri: 'http://x/cb' }
+    status.value = linkStatus({ configured: true, linked: true })
 
     mountCard()
     await flushPromises()
 
     expect(toasts.success).not.toHaveBeenCalled()
     expect(replace).not.toHaveBeenCalled()
+  })
+})
+
+describe('GoogleHealthBanner', () => {
+  const mountBanner = () => mount(GoogleHealthBanner, { global: { plugins: [i18n] } })
+
+  beforeEach(() => {
+    isAuthenticated.value = true
+    status.value = undefined
+    startMutate.mockReset()
+    unlinkMutate.mockReset()
+  })
+
+  it.each([
+    ['the status is unknown', undefined],
+    ['the link works', linkStatus({ lastSyncAt: '2026-12-25T10:00:00Z' })],
+    ['the user removed the link', linkStatus({ linked: false })],
+  ])('stays away when %s', (_case, value) => {
+    status.value = value
+
+    expect(mountBanner().text()).toBe('')
+  })
+
+  it('says when the link broke and starts linking again', async () => {
+    status.value = linkStatus({ linked: false, brokenAt: '2026-10-28T12:00:00Z' })
+
+    const wrapper = mountBanner()
+    expect(wrapper.text()).toContain('October 28')
+
+    await wrapper.findAll('button')[0]!.trigger('click')
+    expect(startMutate).toHaveBeenCalledTimes(1)
+  })
+
+  it('can be ended by leaving Google Health off', async () => {
+    status.value = linkStatus({ linked: false, brokenAt: '2026-10-28T12:00:00Z' })
+
+    await mountBanner().findAll('button')[1]!.trigger('click')
+
+    expect(unlinkMutate).toHaveBeenCalledTimes(1)
+  })
+
+  it('warns about an overdue sync without asking to link again', () => {
+    status.value = linkStatus({ syncOverdue: true, lastSyncAt: '2026-10-21T12:00:00Z' })
+
+    const wrapper = mountBanner()
+
+    expect(wrapper.text()).toContain('October 21')
+    expect(wrapper.find('button').exists()).toBe(false)
+    expect(wrapper.find('a').attributes('href')).toBe('/settings/integrations')
+  })
+
+  it('is gone after logging out', () => {
+    isAuthenticated.value = false
+    status.value = linkStatus({ linked: false, brokenAt: '2026-10-28T12:00:00Z' })
+
+    expect(mountBanner().text()).toBe('')
   })
 })

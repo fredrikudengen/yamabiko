@@ -244,7 +244,13 @@
       "unlinkError": "Kunne ikke koble fra Google Health. Prøv igjen.",
       "statusError": "Kunne ikke lese Google Health-statusen.",
       "notConfigured": "Serveren har ingen Google OAuth-klient. Sett GOOGLE_HEALTH_CLIENT_ID og GOOGLE_HEALTH_CLIENT_SECRET og start på nytt.",
-      "redirectHint": "Redirect-URI som må registreres i Google Cloud: {uri}"
+      "redirectHint": "Redirect-URI som må registreres i Google Cloud: {uri}",
+      "brokenBanner": "Google Health ble koblet fra {date}. Nye turer kommer ikke inn før du kobler til igjen. Da hentes også de du har gått glipp av.",
+      "overdueBanner": "Ingenting er hentet fra Google Health siden {date}. Yamabiko prøver igjen hver time.",
+      "reconnect": "Koble til igjen",
+      "leaveOff": "La være frakoblet",
+      "seeSettings": "Se innstillinger",
+      "lastSync": "Sist hentet {when}"
     }
   },
   "import": {
