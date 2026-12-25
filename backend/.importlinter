@@ -9,6 +9,7 @@ root_packages =
     coverage_map
     google_health
     hr_zones
+    run_splits
     segments
     server_settings
     strava
@@ -26,6 +27,7 @@ source_modules =
     coverage_map
     google_health
     hr_zones
+    run_splits
     segments
     server_settings
     strava
@@ -47,6 +49,7 @@ source_modules =
     coverage_map
     google_health
     hr_zones
+    run_splits
     segments
     server_settings
     strava

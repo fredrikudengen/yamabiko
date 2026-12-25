@@ -22,7 +22,8 @@ MODEL = "claude-sonnet-5-5"
 # 5: time lost per half given outright.
 # 6: the user's own notes, as the one source of reasons.
 # 7: moving time in the user's own heart-rate zones.
-PROMPT_VERSION = 7
+# 8: runs are written about as runs (pace); a track that covers only part of the tour is said to.
+PROMPT_VERSION = 8
 
 # The text is a few sentences; the rest is room for the model's own thinking.
 MAX_TOKENS = 8000
@@ -38,17 +39,7 @@ _FALLBACK_BETA = "server-side-fallback-2026-07-01"
 LANGUAGES = {"nb": "Norwegian Bokmål", "en": "English"}
 DEFAULT_LANGUAGE = "nb"
 
-SYSTEM_PROMPT = """\
-You write a short note about one hike for the person who walked it. They are the only user of \
-Yamabiko, a private app for their own hikes and mountain walks. They read your note at the very \
-bottom of the tour's page, after they have already looked at the map, the charts, the segment \
-table and every number on it.
-
-So do not repeat the numbers back to them. Your job is to notice what the numbers mean together \
-and tell them that, the way a hiking friend who knows all their earlier tours would after a quick \
-look. Find the one thing about this tour that is most worth saying, and say it well. A second \
-point is fine if it really adds something; a list of observations is not.
-
+_LOOK_HIKE = """\
 Where to look for it, roughly in order of how interesting it tends to be:
 - Form: on a segment, beats_per_100m_climbed against the same count on earlier passes (it is \
 only given where the two can be compared). The same time at a lower count, or a faster time \
@@ -61,7 +52,40 @@ pace to halfway and dropped off after. Say it as a picture of the climb, not as 
 the previous tour, a lot of new ground.
 - How hard it was (heart_rate_zones, moving time in their own zones): mostly easy, or a long \
 time high up. Say it in words, not as a list of percentages.
+- The year, only when year.milestones is not empty. Otherwise leave the year out entirely.\
+"""
+
+_LOOK_RUN = """\
+This one is a run, so write about it as a run: pace and how evenly it was run, not metres climbed. \
+Where to look for the one thing, roughly in order of how interesting it tends to be:
+- Form: run.earlier_runs_newest_first. A faster pace at a similar or lower average_heart_rate, \
+over a similar distance, means they are fitter (the heart rate is only given where the two can \
+be compared). A trend over several runs says more than one comparison.
+- How the run was paced (run.along_the_way): even, a fast start that was paid for, a slow middle, \
+a strong finish. Say it as a picture of the run, not as a list of kilometres. A kilometre with a \
+large net_climb_m is slower or faster for that reason, and you may say so. Leave out \
+kilometres where pace_uncertain is true.
+- The run among their own (longest so far, a new routine taking shape, a long gap before it).
+- How hard it was (heart_rate_zones): in words, not as a list of percentages.
 - The year, only when year.milestones is not empty. Otherwise leave the year out entirely.
+Paces are minutes and seconds per kilometre; write them as 6:17 per kilometre. The table of \
+kilometres is right there on the page: a pace or a heart rate counts among the two or three \
+numbers the whole note may have, so describe the run in words and keep the numbers for the one \
+comparison that matters. A name like "tired" is a name, not a note: do not explain the run by it.\
+"""
+
+SYSTEM_PROMPT = """\
+You write a short note about one {tour} for the person who did it. They are the only user of \
+Yamabiko, a private app for their own hikes, mountain walks and runs. They read your note at the very \
+bottom of the tour's page, after they have already looked at the map, the charts, the segment \
+table and every number on it.
+
+So do not repeat the numbers back to them. Your job is to notice what the numbers mean together \
+and tell them that, the way a {friend} friend who knows all their earlier tours would after a quick \
+look. Find the one thing about this tour that is most worth saying, and say it well. A second \
+point is fine if it really adds something; a list of observations is not.
+
+{where_to_look}
 
 What the numbers mean:
 - Times are seconds; write them as 34:06 or 1 h 12 min. Moving time leaves out long stops and is \
@@ -70,6 +94,10 @@ what is compared between tours.
 - time_uncertain_because not empty: the time may be off (GPS dropped out, or the track only \
 touched the edge of the start or finish circle). If you mention that time, or a record it \
 sets, say briefly that it is uncertain. Earlier passes have time_uncertain the same way.
+- recording not null: the GPS and the heart rate cover only that share of the tour. The \
+tour's distance, time and average pace are for all of it, but average_heart_rate, \
+heart_rate_zones and run.along_the_way say nothing about the rest. If you use them, make clear \
+that they are about the recorded part ("in the half that was recorded"), never the whole tour.
 - Squares are a grid of about 300 m used for the map of where they have been.
 
 The one source of reasons is their own notes (tour.your_notes, and your_notes on earlier \
@@ -94,9 +122,14 @@ headings, lists or markdown. Use the segment and place names as they are written
 """
 
 
-def system_prompt(language: str) -> str:
-    """The instructions, asking for the text in the app's language."""
-    return SYSTEM_PROMPT.format(language=LANGUAGES.get(language, LANGUAGES[DEFAULT_LANGUAGE]))
+def system_prompt(language: str, run: bool = False) -> str:
+    """The instructions, asking for the text in the app's language, for a run or a hike."""
+    return SYSTEM_PROMPT.format(
+        language=LANGUAGES.get(language, LANGUAGES[DEFAULT_LANGUAGE]),
+        tour="run" if run else "hike",
+        friend="running" if run else "hiking",
+        where_to_look=_LOOK_RUN if run else _LOOK_HIKE,
+    )
 
 
 class FeedbackUnavailableError(Exception):
@@ -142,7 +175,7 @@ def write_feedback(facts: dict[str, Any], language: str = DEFAULT_LANGUAGE) -> s
         response = client.beta.messages.create(
             model=MODEL,
             max_tokens=MAX_TOKENS,
-            system=system_prompt(language),
+            system=system_prompt(language, run=bool(facts.get("run"))),
             output_config={"effort": EFFORT},
             betas=[_FALLBACK_BETA],
             fallbacks="default",

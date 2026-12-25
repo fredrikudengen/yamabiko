@@ -25,6 +25,7 @@ import activities.activity_summaries.progress as summary_progress
 import coverage_map.crud as coverage_crud
 import google_health.stops as google_health_stops
 import hr_zones.zones as hr_zones
+import run_splits.service as run_splits_service
 import segments.crud as segments_crud
 import segments.models as segments_models
 import segments.profile as segments_profile
@@ -298,6 +299,104 @@ def _tour_context(activity: activities_models.Activity, db: Session) -> dict[str
     }
 
 
+# How many earlier runs the model sees.
+EARLIER_RUNS = 5
+
+
+def _pace(seconds_per_km: float) -> str:
+    """``6:17``, as the page writes it: spelled out here, so the model need not convert."""
+    minutes, seconds = divmod(round(seconds_per_km), 60)
+    return f"{minutes}:{seconds:02d}"
+
+
+def _average_pace_s(activity: activities_models.Activity) -> float | None:
+    if not activity.distance or not activity.total_timer_time:
+        return None
+    return float(activity.total_timer_time) / activity.distance * 1000
+
+
+def _recording(activity: activities_models.Activity) -> dict[str, Any] | None:
+    """What the GPS track and the heart rate miss, when they cover only part of the tour."""
+    partial = run_splits_service.partial_track(activity)
+    if partial is None:
+        return None
+    return {
+        "minutes_missing_at_the_start": round(partial.missing_start_s / 60),
+        "minutes_missing_at_the_end": round(partial.missing_end_s / 60),
+        "track_and_heart_rate_cover_percent": partial.covered_percent,
+    }
+
+
+def _run(activity: activities_models.Activity, db: Session) -> dict[str, Any] | None:
+    """Pace along the run and against the runs before it; None for anything but a run."""
+    if not run_splits_service.is_run(activity):
+        return None
+    model = activities_models.Activity
+    earlier = list(
+        db.execute(
+            select(model)
+            .where(
+                model.user_id == activity.user_id,
+                model.activity_type.in_(run_splits_service.RUNNING_TYPES),
+                model.start_time < activity.start_time,
+            )
+            .order_by(model.start_time.desc())
+            .limit(EARLIER_RUNS)
+        ).scalars()
+    )
+    sources = segments_service.activity_sources([activity.id, *(other.id for other in earlier)], db)
+    pace = _average_pace_s(activity)
+
+    def earlier_run(other: activities_models.Activity) -> dict[str, Any]:
+        other_pace = _average_pace_s(other)
+        # A heart rate from half a run, or another kind of device, is no comparison.
+        comparable = (
+            sources.get(other.id) == sources.get(activity.id)
+            and run_splits_service.partial_track(other) is None
+            and run_splits_service.partial_track(activity) is None
+        )
+        return {
+            "date": other.start_time.date().isoformat(),
+            "distance_km": round((other.distance or 0) / 1000, 2),
+            "pace_per_km": _pace(other_pace) if other_pace else None,
+            "this_run_faster_by_seconds_per_km": round(other_pace) - round(pace) if other_pace and pace else None,
+            "average_heart_rate": _rounded(other.average_hr) if comparable else None,
+            "your_notes": _clip(other.private_notes, EARLIER_NOTES_CHARS),
+        }
+
+    result = run_splits_service.splits_of(activity, db)
+    along = None
+    if result is not None:
+        fastest, slowest = result.fastest, result.slowest
+        # Halves of half a run, or across a hole in the track, would read as how the whole run went.
+        halves = run_splits_service.partial_track(activity) is None and not any(s.gps_gap for s in result.splits)
+        along = {
+            "kilometres": [
+                {
+                    "number": split.number,
+                    "length_km": round(split.distance_m / 1000, 2),
+                    "pace_per_km": _pace(split.pace_s),
+                    "average_heart_rate": _rounded(split.average_hr),
+                    "net_climb_m": _rounded(split.net_elevation_m),
+                    "pace_uncertain": split.gps_gap,
+                }
+                for split in result.splits
+            ],
+            "fastest_whole_kilometre": fastest.number if fastest else None,
+            "slowest_whole_kilometre": slowest.number if slowest else None,
+            "first_half_pace_per_km": _pace(result.first_half_pace_s) if halves else None,
+            "second_half_pace_per_km": _pace(result.second_half_pace_s) if halves else None,
+            "second_half_faster_by_seconds_per_km": round(result.first_half_pace_s) - round(result.second_half_pace_s)
+            if halves
+            else None,
+        }
+    return {
+        "average_pace_per_km": _pace(pace) if pace else None,
+        "along_the_way": along,
+        "earlier_runs_newest_first": [earlier_run(other) for other in earlier],
+    }
+
+
 def build_facts(activity: activities_models.Activity, db: Session) -> dict[str, Any]:
     """Everything the model is told about one tour.
 
@@ -329,6 +428,9 @@ def build_facts(activity: activities_models.Activity, db: Session) -> dict[str, 
             "your_notes": _clip(activity.private_notes, NOTES_CHARS),
         },
         "compared_with_your_other_tours": _tour_context(activity, db),
+        # Null when everything was recorded.
+        "recording": _recording(activity),
+        "run": _run(activity, db),
         "long_stops": long_stops,
         "heart_rate_zones": heart_rate_zones,
         "segments": _segments(activity.id, db),

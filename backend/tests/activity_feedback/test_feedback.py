@@ -354,6 +354,79 @@ class TestFacts:
         assert feedback_client.facts_hash(feedback_facts.build_facts(activity, db)) != before
 
 
+def as_run(db, activity_id, distance=1700, seconds=680, hr=140, partial=None):
+    """Turn a stored tour into a run with the given numbers."""
+    activity = db.get(activities_models.Activity, activity_id)
+    activity.activity_type = 1
+    activity.distance = distance
+    activity.total_timer_time = activity.total_elapsed_time = seconds
+    activity.average_hr = hr
+    activity.import_info = {"partial_track": partial}
+    db.commit()
+    return activity
+
+
+class TestRunFacts:
+    def test_a_hike_has_no_run_facts(self, db):
+        facts = feedback_facts.build_facts(db.get(activities_models.Activity, add_tour(db)), db)
+
+        assert facts["run"] is None
+        assert facts["recording"] is None
+
+    def test_a_run_is_told_by_its_pace_along_the_way(self, db):
+        run = as_run(db, add_tour(db, speed=2.5))
+
+        facts = feedback_facts.build_facts(run, db)["run"]
+
+        assert facts["average_pace_per_km"] == "6:40"
+        assert [k["number"] for k in facts["along_the_way"]["kilometres"]] == [1, 2]
+        assert facts["earlier_runs_newest_first"] == []
+
+    def test_it_is_compared_with_earlier_runs_only(self, db):
+        as_run(db, add_tour(db, day=0), seconds=714, hr=150)
+        add_tour(db, day=1)  # a hike
+        run = as_run(db, add_tour(db, day=2), seconds=680, hr=140)
+        as_run(db, add_tour(db, day=3), seconds=600)
+
+        (earlier,) = feedback_facts.build_facts(run, db)["run"]["earlier_runs_newest_first"]
+
+        assert earlier["date"] == "2026-10-14"
+        assert earlier["pace_per_km"] == "7:00"
+        assert earlier["this_run_faster_by_seconds_per_km"] == 20
+        assert earlier["average_heart_rate"] == 150
+
+    def test_a_heart_rate_from_part_of_a_run_is_not_compared(self, db):
+        partial = {"missing_start_s": 340, "missing_end_s": 0}
+        as_run(db, add_tour(db, day=0), partial=partial)
+        run = as_run(db, add_tour(db, day=1))
+
+        (earlier,) = feedback_facts.build_facts(run, db)["run"]["earlier_runs_newest_first"]
+
+        assert earlier["pace_per_km"] == "6:40"
+        assert earlier["average_heart_rate"] is None
+
+    def test_a_late_gps_start_is_told(self, db):
+        run = as_run(db, add_tour(db), partial={"missing_start_s": 340, "missing_end_s": 0})
+
+        assert feedback_facts.build_facts(run, db)["recording"] == {
+            "minutes_missing_at_the_start": 6,
+            "minutes_missing_at_the_end": 0,
+            "track_and_heart_rate_cover_percent": 50,
+        }
+
+    def test_the_halves_are_compared_only_when_the_whole_run_was_recorded(self, db):
+        whole = as_run(db, add_tour(db, speed=2.5))
+        partial = as_run(db, add_tour(db, day=1, speed=2.5), partial={"missing_start_s": 340, "missing_end_s": 0})
+
+        def along(run):
+            return feedback_facts.build_facts(run, db)["run"]["along_the_way"]
+
+        assert along(whole)["first_half_pace_per_km"] is not None
+        assert along(partial)["first_half_pace_per_km"] is None
+        assert along(partial)["second_half_faster_by_seconds_per_km"] is None
+        assert along(partial)["kilometres"]
+
+
 class TestApi:
     def test_without_a_key_the_feature_is_off_and_nothing_can_be_written(self, client, db, no_key, written):
         activity_id = add_tour(db)
@@ -509,6 +582,20 @@ class TestClaudeCall:
 
         assert "Write in English" in sent["system"]
         assert "{language}" not in sent["system"]
+
+    def test_a_run_gets_the_instructions_for_runs(self, monkeypatch):
+        sent = self._client(monkeypatch, self._response())
+
+        feedback_client.write_feedback({"run": {"average_pace_per_km": "6:17"}})
+        run = sent["system"]
+        feedback_client.write_feedback({"run": None})
+        hike = sent["system"]
+
+        assert "earlier_runs_newest_first" in run
+        assert "beats_per_100m_climbed against" not in run
+        assert "earlier_runs_newest_first" not in hike
+        assert "beats_per_100m_climbed against" in hike
+        assert "{" not in run + hike
 
     def test_the_language_is_part_of_what_a_text_was_made_from(self):
         assert feedback_client.facts_hash({"a": 1}, "en") != feedback_client.facts_hash({"a": 1}, "nb")

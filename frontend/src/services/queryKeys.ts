@@ -199,6 +199,12 @@ export const queryKeys = {
     suggestions: (minTours: number) => ['segments', 'suggestions', minTours] as const,
   },
 
+  /** The kilometres of a run. */
+  runSplits: {
+    /** @param activityId - Activity identifier. */
+    activity: (activityId: number) => ['run-splits', 'activity', activityId] as const,
+  },
+
   /** The written feedback on tours. */
   feedback: {
     /** Broad prefix; invalidating this refetches every tour's feedback. */

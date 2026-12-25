@@ -444,5 +444,16 @@
     "writing": "Skriver …",
     "caption": "Skrevet av Claude {date}, ut fra tallene slik de var da.",
     "error": "Kunne ikke lage tilbakemeldingen. Prøv igjen senere."
+  },
+  "runSplits": {
+    "title": "Tempo per kilometer",
+    "pace": "min/km",
+    "heartRate": "Puls",
+    "climb": "Høyde",
+    "fastest": "Raskest",
+    "slowest": "Tregest",
+    "gpsGap": "GPS-en falt ut her, så tempoet kan være feil",
+    "missingStart": "GPS-en startet {time} ut i turen. Kilometerne telles derfra.",
+    "missingEnd": "GPS-en stoppet {time} før turen var ferdig. Resten er ikke med."
   }
 }

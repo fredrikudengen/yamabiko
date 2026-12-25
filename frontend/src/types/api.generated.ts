@@ -2002,6 +2002,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/run_splits/activities/{activity_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Run Splits
+         * @description Pace, heart rate and climb per kilometre of one of the user's runs.
+         */
+        get: operations["get_run_splits_api_v1_run_splits_activities__activity_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/segments": {
         parameters: {
             query?: never;
@@ -3976,6 +3996,22 @@ export interface components {
             cells: number;
         };
         /**
+         * RunSplitsOut
+         * @description A run's splits. ``splits`` is empty when there is nothing to show.
+         */
+        RunSplitsOut: {
+            /** Fastest */
+            fastest: number | null;
+            /** Missing End S */
+            missing_end_s: number | null;
+            /** Missing Start S */
+            missing_start_s: number | null;
+            /** Slowest */
+            slowest: number | null;
+            /** Splits */
+            splits: components["schemas"]["SplitOut"][];
+        };
+        /**
          * SegmentIn
          * @description Create or change a segment.
          */
@@ -4328,6 +4364,26 @@ export interface components {
             id: number;
             /** Name */
             name: string;
+        };
+        /**
+         * SplitOut
+         * @description One kilometre, or the shorter remainder at the end.
+         */
+        SplitOut: {
+            /** Average Hr */
+            average_hr: number | null;
+            /** Distance M */
+            distance_m: number;
+            /** Gps Gap */
+            gps_gap: boolean;
+            /** Moving S */
+            moving_s: number;
+            /** Net Elevation M */
+            net_elevation_m: number | null;
+            /** Number */
+            number: number;
+            /** Pace S Per Km */
+            pace_s_per_km: number;
         };
         /**
          * StepUpVerification
@@ -7643,6 +7699,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UsersRead"] | null;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_run_splits_api_v1_run_splits_activities__activity_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                activity_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunSplitsOut"];
                 };
             };
             /** @description Validation Error */
