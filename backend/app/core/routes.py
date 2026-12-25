@@ -22,6 +22,7 @@ import core.router as core_router
 import coverage_map.router as coverage_map_router
 import google_health.router as google_health_router
 import hr_zones.router as hr_zones_router
+import run_splits.router as run_splits_router
 import segments.router as segments_router
 import server_settings.public_router as server_settings_public_router
 import server_settings.router as server_settings_router
@@ -161,6 +162,11 @@ router.include_router(
         Depends(auth_dependencies.validate_access_token),
         Security(auth_dependencies.check_scopes, scopes=["profile"]),
     ],
+)
+router.include_router(
+    run_splits_router.router,
+    prefix=core_config.ROOT_PATH + "/run_splits",
+    tags=["run_splits"],
 )
 router.include_router(
     auth_api_keys_router.router,

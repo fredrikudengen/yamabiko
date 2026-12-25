@@ -23,6 +23,8 @@ import ActivityPrivacyAlerts from '@/features/activities/components/ActivityPriv
 import ActivityStreamChart from '@/features/activities/components/ActivityStreamChart.vue'
 import ActivityWorkoutSets from '@/features/activities/components/ActivityWorkoutSets.vue'
 import ActivityNewCells from '@/features/coverageMap/components/ActivityNewCells.vue'
+import RunSplitsCard from '@/features/runSplits/components/RunSplitsCard.vue'
+import { activityTypeIsRunning } from '@/features/activities/utils/activityType'
 import ActivityFeedbackCard from '@/features/feedback/components/ActivityFeedbackCard.vue'
 import { useActivityEffortsQuery } from '@/features/segments/composables/useSegments'
 import { formatSeconds } from '@/features/segments/utils/geo'
@@ -351,6 +353,11 @@ const notFound = computed(() => !isPending.value && !isError.value && activity.v
       </div>
 
       <ActivityMediaCard :activity-id="activity.id" :is-owner="isOwner" />
+
+      <RunSplitsCard
+        v-if="isOwner && activityTypeIsRunning(activity.activityType)"
+        :activity-id="activity.id"
+      />
 
       <ActivitySegments v-if="isOwner" :activity-id="activity.id" />
 

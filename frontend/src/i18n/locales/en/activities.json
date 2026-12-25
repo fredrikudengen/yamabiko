@@ -445,5 +445,16 @@
     "writing": "Writing…",
     "caption": "Written by Claude on {date}, from the numbers as they stood then.",
     "error": "Could not write the feedback. Try again later."
+  },
+  "runSplits": {
+    "title": "Pace per kilometre",
+    "pace": "min/km",
+    "heartRate": "HR",
+    "climb": "Climb",
+    "fastest": "Fastest",
+    "slowest": "Slowest",
+    "gpsGap": "The GPS dropped out here, so the pace may be off",
+    "missingStart": "The GPS started {time} into the run. The kilometres are counted from there.",
+    "missingEnd": "The GPS stopped {time} before the run ended. The rest is not included."
   }
 }
